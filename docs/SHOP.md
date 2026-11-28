@@ -109,6 +109,10 @@ Gateway tests and targeted deployment instructions are in
 
 ### Product-first OF1
 
+Optional [contextual Commerce promotions](OF1-COMMERCE-PROMOTIONS.md) can enrich
+generated responses independently of Target. Enable only after its backend queries
+and Mesh SDL are deployed; existing OF1 authoring remains opt-out by default.
+
 The gateway can also route shopping questions into catalog-grounded product results.
 `OF1_PRODUCT_FIRST_ENABLED` is **off by default** in its deployment manifest. When enabled:
 

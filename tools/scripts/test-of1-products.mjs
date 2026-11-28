@@ -7,18 +7,26 @@
  * Start AEM with --html-folder drafts.
  */
 /* eslint-disable no-await-in-loop, no-restricted-syntax -- sequential browser interactions */
+/* eslint-disable import/no-unresolved -- Backend modules resolved by createRequire. */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import path from 'node:path';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { chromium } from 'playwright';
 
-const require = createRequire(import.meta.url);
-const { createMemoryStore } = require('../../../wknd-commerce/lib/store.js');
-const { importCatalog } = require('../../../wknd-commerce/lib/importer.js');
-const { runGraphQL } = require('../../../wknd-commerce/lib/graphql-server.js');
-const { main: gateway } = require('../../../wknd-automation/actions/of1-gateway/index.js');
+const require = createRequire(process.env.WKND_COMMERCE_TEST_ROOT
+  ? path.join(process.env.WKND_COMMERCE_TEST_ROOT, 'package.json')
+  : new URL('../../../wknd-commerce/package.json', import.meta.url));
+const automation = createRequire(process.env.WKND_OF1_GATEWAY_TEST_ROOT
+  ? path.join(process.env.WKND_OF1_GATEWAY_TEST_ROOT, 'package.json')
+  : new URL('../../../wknd-automation/package.json', import.meta.url));
+const { createMemoryStore } = require('./lib/store.js');
+const { importCatalog } = require('./lib/importer.js');
+const { runGraphQL } = require('./lib/graphql-server.js');
+
+const { main: gateway } = automation('./actions/of1-gateway/index.js');
 // eslint-disable-next-line import/extensions
-const catalog = structuredClone(require('../../../wknd-commerce/data/catalog.json'));
+const catalog = structuredClone(require('./data/catalog.json'));
 
 const pageUrl = new URL(process.argv[2] || 'http://localhost:3001');
 const of1Url = new URL(pageUrl.pathname === '/' ? '/drafts/of1' : pageUrl.pathname, pageUrl.origin).href;
