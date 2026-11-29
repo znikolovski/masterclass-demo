@@ -40,6 +40,7 @@ export default async function decorate(block) {
     document.head.appendChild(meta);
   }
 
+  block.dataset.commercePromotions = config['commerce-promotions'] || '';
   block.textContent = '';
 
   // Load the OF1 client SDK from the worker

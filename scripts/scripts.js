@@ -16,6 +16,7 @@ import { pushAnalyticsPageContext, pushErrorPageContext, isAemProductionHost } f
 import { bindJourneyHandoffs, getJourney, pushJourneyEvent } from './journey-analytics.js';
 import { sanitizeJourneyUrl } from './journey-context.js';
 import { getOf1ArticleUrl, getOf1Context } from './of1-context.js';
+import buildOf1Promotions from './of1-promotions.js';
 import {
   getTargetZones,
   hoistTargetLocationToSection,
@@ -795,6 +796,7 @@ export function decorateMain(main) {
     }
   }
   // hopefully forward compatible button decoration
+  if (isGeneratedOf1) buildOf1Promotions(main);
   decorateButtons(main);
   decorateIcons(main);
   buildAutoBlocks(main);

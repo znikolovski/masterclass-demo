@@ -3,7 +3,7 @@ import { createDmPicture } from '../../scripts/dm-image.js';
 import { priceOf } from '../../scripts/product-card.js';
 import { SHOP_PATHS } from '../../scripts/commerce-config.js';
 
-const FIELDS = `__typename sku name urlKey inStock images(roles:["thumbnail"]){url label}
+export const PRODUCT_FIELDS = `__typename sku name urlKey inStock images(roles:["thumbnail"]){url label}
   ...on SimpleProductView{price{final{amount{value currency}}}}
   ...on ComplexProductView{
     priceRange{minimum{final{amount{value currency}}} maximum{final{amount{value currency}}}}
@@ -11,12 +11,12 @@ const FIELDS = `__typename sku name urlKey inStock images(roles:["thumbnail"]){u
   }`;
 const KITS = `query WkndPromotionKits($promotion:String,$cart:String){
   wkndPromotionKits(promotion_id:$promotion,cart_id:$cart){
-    promotion_id name products{sku cart_quantity product{${FIELDS}}}
+    promotion_id name products{sku cart_quantity product{${PRODUCT_FIELDS}}}
   }
 }`;
-const PRODUCTS = `query WkndProductSet($skus:[String!]!){products(skus:$skus){${FIELDS}}}`;
+const PRODUCTS = `query WkndProductSet($skus:[String!]!){products(skus:$skus){${PRODUCT_FIELDS}}}`;
 const REFINE = `query WkndKitSelection($sku:String!,$options:[String!]!){
-  refineProduct(sku:$sku,optionIds:$options){${FIELDS}}
+  refineProduct(sku:$sku,optionIds:$options){${PRODUCT_FIELDS}}
 }`;
 
 function el(tag, text, className) {
@@ -55,13 +55,14 @@ export async function refineKitProduct(fetchGraphQl, sku, options) {
   return (await graphql(fetchGraphQl, REFINE, { sku, options })).refineProduct;
 }
 
-function kitView(kit, {
+export function kitView(kit, {
   refineProduct, addProducts, getProductLink, onAdded, isCurrent, getCart, addAll = false,
+  bundleQuantities = false, heading, note, validateAddition, onWriting, maxPrice = null,
 }) {
   const section = el('section', null, 'product-kit__kit');
   if (kit.promotion_id) section.dataset.promotion = kit.promotion_id;
-  section.append(el('h2', addAll ? 'Choose your products' : 'Build your kit'));
-  section.append(el('p', 'Choose your options below. Any eligible discount is confirmed in your cart.', 'product-kit__note'));
+  section.append(el('h2', heading || (addAll ? 'Choose your products' : 'Build your kit')));
+  section.append(el('p', note || 'Choose your options below. Any eligible discount is confirmed in your cart.', 'product-kit__note'));
   const list = el('div', null, 'product-kit__products');
   const status = el('p', '', 'product-kit__status');
   status.setAttribute('role', 'status');
@@ -74,11 +75,14 @@ function kitView(kit, {
   const states = kit.products.map((entry) => ({
     entry, selected: entry.product, pending: false, selects: [],
   }));
-  const needsAddition = (state) => addAll || !state.entry.cart_quantity;
+  const needsAddition = (state) => addAll || (bundleQuantities
+    ? state.entry.cart_quantity < state.entry.quantity : !state.entry.cart_quantity);
+  const withinBudget = (state) => maxPrice == null || amount(state.selected)?.value <= maxPrice;
   const ready = () => isCurrent() && !writing && !uncertain && !complete
     && states.some(needsAddition)
     && states.every((state) => !needsAddition(state) || (
-      !state.pending && available(state.selected) && state.selects.every((select) => select.value)
+      !state.pending && available(state.selected) && withinBudget(state)
+      && state.selects.every((select) => select.value)
     ));
   const refreshButton = () => { add.disabled = !ready(); };
   states.forEach((state) => {
@@ -98,6 +102,10 @@ function kitView(kit, {
     const selectionStatus = el('p', needsAddition(state) ? '' : 'Already in your cart', 'product-kit__selection');
     selectionStatus.setAttribute('role', 'status');
     card.append(title, price, selectionStatus);
+    if (bundleQuantities) {
+      card.append(el('p', `${entry.quantity} required for this kit;`
+        + ` ${entry.cart_quantity} already in your cart.`, 'product-kit__selection'));
+    }
     if (needsAddition(state) && product.options?.length) {
       const options = el('fieldset');
       options.append(el('legend', `Choose your ${product.name}`));
@@ -135,8 +143,10 @@ function kitView(kit, {
             });
             selectionStatus.textContent = 'Select all options to continue';
             if (state.selects.every((control) => control.value)) {
-              selectionStatus.textContent = available(state.selected)
-                ? 'In stock' : 'This selection is unavailable';
+              if (!available(state.selected)) selectionStatus.textContent = 'This selection is unavailable';
+              else if (!withinBudget(state)) {
+                selectionStatus.textContent = 'This selection exceeds your budget. Choose another option.';
+              } else selectionStatus.textContent = 'In stock';
             }
           } catch (error) {
             state.selected = { ...product, inStock: false };
@@ -154,30 +164,41 @@ function kitView(kit, {
       card.append(options);
       selectionStatus.textContent = 'Select all options to continue';
     } else if (needsAddition(state)) {
-      selectionStatus.textContent = available(product) ? 'In stock' : 'This product is unavailable';
+      if (!available(product)) selectionStatus.textContent = 'This product is unavailable';
+      else if (!withinBudget(state)) selectionStatus.textContent = 'This product exceeds your budget.';
+      else selectionStatus.textContent = 'In stock';
     }
     list.append(card);
   });
   add.addEventListener('click', async () => {
     if (!ready()) return;
     writing = true;
+    if (onWriting) onWriting(true);
     refreshButton();
     controls.forEach((control) => { control.disabled = true; });
     section.setAttribute('aria-busy', 'true');
-    const selections = states.filter(needsAddition).map((state) => ({
-      sku: state.selected.sku, quantity: 1,
-    }));
     status.textContent = 'Adding your selected products...';
     try {
-      const before = addAll ? await getCart() : null;
+      const before = addAll || bundleQuantities ? await getCart() : null;
       if (!isCurrent()) throw new Error('Your account changed. Review your cart before continuing.');
+      const selections = states.filter((state) => bundleQuantities || needsAddition(state))
+        .map((state) => ({
+          sku: state.selected.sku,
+          quantity: bundleQuantities
+            ? Math.max(0, state.entry.quantity - quantityOf(before, state.selected.sku)) : 1,
+        })).filter(({ quantity }) => quantity > 0);
+      if (!selections.length) throw new Error('Your cart already contains this kit. Review your cart.');
+      if (validateAddition) await validateAddition(before, selections);
+      if (!isCurrent()) throw new Error('This kit changed. Check the offer again before continuing.');
       const cart = await addProducts(selections);
       if (!cart?.id || !selections.every(({ sku, quantity }) => (
         quantityOf(cart, sku) >= quantityOf(before, sku) + quantity
       ))) throw new Error('The shop did not confirm every selected product.');
       complete = true;
       states.forEach((state) => {
-        if (needsAddition(state)) state.entry.cart_quantity = 1;
+        if (needsAddition(state)) {
+          state.entry.cart_quantity = bundleQuantities ? state.entry.quantity : 1;
+        }
       });
       status.textContent = 'Your selected products were added. Your cart confirms any eligible discount.';
       onAdded(cart);
@@ -189,6 +210,7 @@ function kitView(kit, {
       console.error('product-kit add', error);
     } finally {
       writing = false;
+      if (onWriting) onWriting(false, uncertain);
       section.setAttribute('aria-busy', 'false');
       controls.forEach((control) => { control.disabled = uncertain || complete; });
       refreshButton();
