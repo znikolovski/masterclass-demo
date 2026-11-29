@@ -106,14 +106,17 @@ export async function restoreShopSession() {
 /**
  * Restore the customer identity on page load. If the drop-in token is missing,
  * also restore the Auth0 session and announce it on the drop-in event bus.
+ * @param {{ waitForRestore?: boolean }} [options] wait before initializing Commerce
+ * @returns {boolean|Promise<boolean>} current status, or restored status when requested
  */
-export function syncShopSession() {
+export function syncShopSession({ waitForRestore = false } = {}) {
   const signedIn = hasShopToken();
-  if (!signedIn && !hasSignedInBefore()) return false;
-  restoreShopSession().catch(() => {
+  if (!signedIn && !hasSignedInBefore()) return waitForRestore ? Promise.resolve(false) : false;
+  const restoration = restoreShopSession().catch(() => {
     console.warn('WKND customer session could not be restored. Sign in again to restore account tracking.'); // eslint-disable-line no-console
+    return false;
   });
-  return signedIn;
+  return waitForRestore ? restoration : signedIn;
 }
 
 /**

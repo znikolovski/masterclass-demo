@@ -32,7 +32,7 @@ export default async function initializeDropins() {
   startShopAnalytics();
 
   // Auth0 (WKND customer sign-in) → drop-in customer token, before the auth drop-in validates it
-  syncShopSession();
+  await syncShopSession({ waitForRestore: true });
   setAuthHeaders(!!getUserTokenCookie());
   events.on('authenticated', setAuthHeaders, { eager: true });
 

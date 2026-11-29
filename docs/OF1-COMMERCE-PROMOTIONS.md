@@ -73,6 +73,10 @@ you normally sign in and maintain your cart. This is an example, not a configure
 query-to-promotion mapping. Ordinary generated content and gear recommendations
 must remain visible whether a promotion qualifies or not.
 
+Commerce initialization waits for an existing shopper session to finish restoring
+before setting authentication headers or loading the auth and cart drop-ins.
+This prevents the first offer request from using an owned cart anonymously.
+
 An audience-restricted promotion additionally requires a signed-in shopper with
 an existing owned active cart and trusted Commerce audience qualification.
 Contextual retrieval must overlap at least two approved components sufficiently;
