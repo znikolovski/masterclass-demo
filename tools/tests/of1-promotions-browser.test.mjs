@@ -40,7 +40,6 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
   let gate;
   let release;
   let revision = 1;
-  let expiresIn = 60000;
   let semanticDependencies;
   const products = async (skus) => (await runGraphQL({
     query: `query { products(skus:${JSON.stringify(skus)}) { ${fields} } }`,
@@ -66,8 +65,8 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
             name: 'Contextual kit',
             kind: bundle ? 'BUNDLE' : 'SKU_GROUP',
             max_price: mode === 'budget' ? 130 : null,
-            saving: bundle ? { value: 20, currency: 'AUD' } : null,
-            quote_expires_at: bundle ? new Date(Date.now() + expiresIn).toISOString() : null,
+            saving: null,
+            quote_expires_at: null,
             products: views.map((product, index) => ({
               sku: product.sku,
               quantity: bundle && index === 0 ? 3 : 1,
@@ -109,6 +108,16 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
           <script type="importmap">${importMap}</script>
           <script type="module" src="/scripts/scripts.js"></script>
           </head><body><header></header><main>${content}</main><footer></footer></body></html>`);
+        return;
+      }
+      if (url.pathname === '/scripts/initializers/index.js' && !url.searchParams.has('actual')) {
+        response.setHeader('Content-Type', 'text/javascript');
+        response.end(`import initialize from './index.js?actual';
+          import { events } from '@dropins/tools/event-bus.js';
+          export default async function () {
+            await initialize();
+            events.emit('cart/authenticated', true);
+          }`);
         return;
       }
       const file = new URL(`.${url.pathname}`, root);
@@ -176,7 +185,7 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       assert.equal(discoveries().length, 0);
       assert.equal(writes().length, 0);
     });
-    await t.test('optional discovery does not block original results; variants and one-panel limit', async () => {
+    await t.test('discovery stays independent; variants add through first cart authentication without replacing the kit', async () => {
       gate = new Promise((resolve) => { release = resolve; });
       const panel = await open();
       await page.locator('.generated-section .cards').first().waitFor();
@@ -189,6 +198,8 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       assert.equal(await panel.locator('.product-kit__product').count(), 2);
       assert(await panel.getByRole('button', { name: 'Add all to cart', exact: true }).isDisabled());
       assert.equal(discoveries().at(-1).variables.query, 'Plan a climbing weekend');
+      assert(discoveries().at(-1).query.includes('merchandising:true'));
+      assert(!Object.hasOwn(discoveries().at(-1).variables, 'cart'));
       assert(discoveries().at(-1).variables.adventures.includes('patagonia-trek'));
       for (const width of [375, 768, 1280]) {
         await page.setViewportSize({ width, height: 900 });
@@ -249,7 +260,7 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       await panel.getByText('This selection exceeds your budget.', { exact: false }).waitFor();
       assert(await panel.getByRole('button', { name: 'Add all to cart', exact: true }).isDisabled());
     });
-    await t.test('true bundle reads a fresh cart and adds only missing exact quantities', async () => {
+    await t.test('Add all adds one full bundle, retaining existing cart items', async () => {
       mode = 'bundle';
       const cart = await backend('./lib/cart').createCart(store);
       await store.collection('carts').updateOne({ id: cart.id }, {
@@ -257,19 +268,22 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       });
       const panel = await open('Plan a climbing weekend', 'on', cart.id);
       await panel.locator('.product-kit__product').first().waitFor();
-      assert((await panel.textContent()).includes('3 required for this kit; 1 already in your cart.'));
-      await panel.getByRole('button', { name: 'Add remaining products', exact: true }).click();
+      assert((await panel.textContent()).includes('3 included in this kit.'));
+      const before = calls.length;
+      await panel.getByRole('button', { name: 'Add all to cart', exact: true }).click();
       await panel.getByText('Your selected products were added.', { exact: false }).waitFor();
-      assert.equal(writes().at(-1).variables.cartItems.find((item) => item.sku === 'WKND-HYD-002').quantity, 2);
+      assert(calls.slice(before).some((call) => call.query.includes('cart(')), 'Read the actual cart before adding.');
+      assert.equal(writes().at(-1).variables.cartItems.find((item) => item.sku === 'WKND-HYD-002').quantity, 3);
+      assert.equal((await store.collection('carts').findOne({ id: cart.id })).items
+        .filter((item) => item.sku === 'WKND-HYD-002').reduce((sum, item) => sum + item.quantity, 0), 4);
     });
-    await t.test('quote expiry disables shopping until explicit offer refresh', async () => {
+    await t.test('bundle discovery has no discount quote or savings promise', async () => {
       mode = 'bundle';
-      expiresIn = 750;
       const panel = await open();
-      await panel.getByText('This offer quote expired.', { exact: false }).waitFor();
-      assert(await panel.getByRole('button', { name: 'Add remaining products', exact: true }).isDisabled());
-      assert(await panel.getByRole('button', { name: 'Check offers again' }).isEnabled());
-      expiresIn = 60000;
+      await panel.locator('.product-kit__product').first().waitFor();
+      assert(!(await panel.textContent()).includes('save $'));
+      assert(await panel.getByRole('button', { name: 'Add all to cart', exact: true }).isEnabled());
+      assert(await panel.getByRole('button', { name: 'Refresh kit' }).isEnabled());
     });
     await t.test('true bundle adds authoritative quantities, then requires cart review after partial write', async () => {
       mode = 'bundle';
@@ -277,12 +291,12 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       const panel = await open();
       await panel.locator('.product-kit__product').first().waitFor();
       const count = writes().length;
-      await panel.getByRole('button', { name: 'Add remaining products', exact: true }).click();
+      await panel.getByRole('button', { name: 'Add all to cart', exact: true }).click();
       await panel.getByRole('alert').waitFor();
       assert.equal(writes().length, count + 1);
       assert.equal(writes().at(-1).variables.cartItems[0].quantity, 3);
-      assert(await panel.getByRole('button', { name: 'Check offers again' }).isDisabled());
-      assert(await panel.getByRole('button', { name: 'Add remaining products', exact: true }).isDisabled());
+      assert(await panel.getByRole('button', { name: 'Refresh kit' }).isDisabled());
+      assert(await panel.getByRole('button', { name: 'Add all to cart', exact: true }).isDisabled());
     });
     await t.test('changed promotion revision prevents any addition', async () => {
       additionMode = 'normal';
@@ -290,17 +304,17 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       await panel.locator('.product-kit__product').first().waitFor();
       revision += 1;
       const count = writes().length;
-      await panel.getByRole('button', { name: 'Add remaining products', exact: true }).click();
+      await panel.getByRole('button', { name: 'Add all to cart', exact: true }).click();
       await panel.getByRole('alert').waitFor();
       assert.equal(writes().length, count);
-      assert((await panel.textContent()).includes('offer changed'));
+      assert((await panel.textContent()).includes('kit changed'));
     });
-    await t.test('actual semantic resolver grounds published PDPs and adds catalog variants through the cart SDK', async () => {
+    await t.test('actual resolver surfaces the complete unqualified kit and adds variants through the cart SDK', async () => {
       const { loadCatalog } = backend('./lib/catalog');
       const { createPromotionService } = backend('./lib/promotions');
       const catalog = await loadCatalog(store, { fresh: true });
       const service = createPromotionService({ store, loadCatalog: async () => catalog });
-      const targetProducts = ['crag-climbing-pants', 'crag-pack-30l']
+      const targetProducts = ['crag-climbing-pants', 'crag-pack-30l', 'windline-softshell']
         .map((key) => catalog.byUrlKey.get(key));
       assert(targetProducts.every(Boolean), 'Use verified catalog PDPs.');
       const created = await service.createPromotion({
@@ -318,6 +332,12 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
         },
       });
       assert(created.ok, JSON.stringify(created));
+      await store.collection('promotions').updateOne({ name: 'Browser climbing group' }, {
+        $set: {
+          minimumMerchandiseMinor: 1000000,
+          audienceRestriction: { environment: 'production', key: 'climbing-planner', version: 1 },
+        },
+      });
       const hits = [
         ['crag-climbing-pants', 0.724], ['crag-pack-30l', 0.714],
         ['crag-belay-gloves', 0.705], ['summit-belay-parka', 0.702],
@@ -338,12 +358,24 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       mode = 'resolver';
       const panel = await open();
       await panel.locator('.product-kit__product').first().waitFor();
-      assert.equal(await panel.locator('.product-kit__product').count(), 2);
+      assert.equal(await panel.locator('.product-kit__product').count(), 3);
       assert.deepEqual(await panel.locator('.product-kit__product').evaluateAll((cards) => (
         cards.map((card) => card.dataset.sku).sort()
       )), targetProducts.map((product) => product.sku).sort());
       assert(searches.length > 0);
       assert(searches[0].query.text.includes('Plan a climbing weekend'));
+      for (const width of [375, 768, 1280]) {
+        await page.setViewportSize({ width, height: 900 });
+        await panel.scrollIntoViewIfNeeded();
+        assert(!await page.evaluate(() => (
+          document.documentElement.scrollWidth > window.innerWidth + 1
+        )));
+        if (process.env.OF1_SCREENSHOTS) {
+          await panel.screenshot({
+            path: path.join(process.env.OF1_SCREENSHOTS, `of1-kit-discovery-actual-${width}.png`),
+          });
+        }
+      }
       const selects = panel.locator('select');
       for (let i = 0; i < await selects.count(); i += 1) {
         const select = selects.nth(i);
@@ -357,10 +389,10 @@ test('Contextual OF1: real SDK decoration, cart SDK and isolated Commerce', {
       await panel.getByText('Your selected products were added.', { exact: false }).waitFor();
       assert.equal(writes().length, count + 1);
       const selections = writes().at(-1).variables.cartItems;
-      assert.equal(selections.length, 2);
+      assert.equal(selections.length, 3);
       assert(selections.some((item) => item.sku.startsWith('WKND-PNT-002-')));
       assert(selections.every((item) => item.quantity === 1 && item.sku !== 'WKND-PNT-002'));
-      assert(searches.length >= 2, 'Actual resolver revalidates eligibility before addition.');
+      assert(searches.length >= 2, 'Actual resolver revalidates kit composition, not discount eligibility.');
       await open('Plan a climbing weekend with gear under $100');
       await page.waitForFunction(() => {
         const block = document.querySelector('.of1-promotions');
