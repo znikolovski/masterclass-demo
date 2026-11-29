@@ -66,6 +66,29 @@ promotion ID, never the visitor's query or conversation text.
 
 ## Verification
 
+### Live testing
+
+Open `/of1?q=Plan%20a%20climbing%20weekend` on the same storefront origin where
+you normally sign in and maintain your cart. This is an example, not a configured
+query-to-promotion mapping. Ordinary generated content and gear recommendations
+must remain visible whether a promotion qualifies or not.
+
+An audience-restricted promotion additionally requires a signed-in shopper with
+an existing owned active cart and trusted Commerce audience qualification.
+Contextual retrieval must overlap at least two approved components sufficiently;
+the closest unrelated product is not enough. Neither a search query nor a
+`wkndPromotionKits` result proves audience membership. An expired public bundle
+also cannot be used to demonstrate an active offer.
+
+Inspect the normal `wkndOf1Promotions` request and optional panel without adding
+products. An empty result can mean no trusted qualification or insufficient
+contextual overlap; the current query does not distinguish those reasons.
+Do not claim a positive live demonstration from anonymous no-match or fixture
+tests, and do not invoke planner quotation merely to diagnose qualification:
+that operation can persist cart-pricing state.
+
+### Isolated regression tests
+
 Browser checks replay generated responses with the real page decoration, pinned
 cart SDK and an isolated Commerce store. They must cover old opt-out behavior,
 adventure/product responses, follow-ups, duplicate suppression, variants, bundle
