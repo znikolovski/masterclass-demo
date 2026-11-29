@@ -104,6 +104,7 @@ const shop = await sourceModule('../../scripts/shop-auth.js', {
     export async function getAccessToken() { throw new Error('Unexpected token refresh'); }
     export async function getUserProfile() {
       globalThis.profileLoads += 1;
+      if (globalThis.profileGate) await globalThis.profileGate;
       return { sub: 'cookie-account' };
     }
     export function hasSignedInBefore() { return false; }
@@ -133,6 +134,67 @@ assert.equal(global.profileLoads, 2);
 const backgroundAccount = {};
 customer.applyCustomerIdentity(backgroundAccount);
 assert.deepEqual(backgroundAccount, {});
+
+let releaseProfile;
+global.profileGate = new Promise((resolve) => { releaseProfile = resolve; });
+let sessionReady = false;
+const restoredSession = Promise.resolve(shop.syncShopSession({ waitForRestore: true }))
+  .then(() => { sessionReady = true; });
+await new Promise(setImmediate);
+assert.equal(sessionReady, false, 'Commerce must wait for pending session restoration.');
+releaseProfile();
+await restoredSession;
+assert.equal(sessionReady, true);
+delete global.profileGate;
+document.cookie = '';
+const previousProfileLoads = global.profileLoads;
+assert.equal(await shop.syncShopSession({ waitForRestore: true }), false);
+assert.equal(global.profileLoads, previousProfileLoads, 'Anonymous initialization must not refresh auth.');
+document.cookie = 'auth_dropin_user_token=test-token';
+
+let releaseInitialization;
+global.initializationSteps = [];
+global.initializationGate = new Promise((resolve) => { releaseInitialization = resolve; });
+global.initializationToken = '';
+window.location.pathname = '/of1';
+const commerceInitializers = await sourceModule('../../scripts/initializers/index.js', {
+  '@dropins/tools/event-bus.js': inlineModule('export const events = { on() {} };'),
+  '@dropins/tools/lib.js': inlineModule(`
+    export function getCookie() { return globalThis.initializationToken; }
+  `),
+  '../commerce-utils.js': inlineModule(`
+    export const CORE_FETCH_GRAPHQL = {
+      setFetchGraphQlHeader() { globalThis.initializationSteps.push('authorized'); },
+      removeFetchGraphQlHeader() { globalThis.initializationSteps.push('anonymous'); },
+    };
+  `),
+  '../shop-auth.js': inlineModule(`
+    export function syncShopSession({ waitForRestore = false } = {}) {
+      globalThis.initializationSteps.push('restoring');
+      const restoration = globalThis.initializationGate.then(() => {
+        globalThis.initializationToken = 'restored-token';
+        globalThis.initializationSteps.push('restored');
+        return true;
+      });
+      return waitForRestore ? restoration : false;
+    }
+  `),
+  '../shop-analytics.js': inlineModule('export function startShopAnalytics() {}'),
+  '../commerce-config.js': inlineModule('export const SHOP_PATHS = { cart: "/shop/cart" };'),
+  './auth.js': inlineModule('globalThis.initializationSteps.push("auth-ready");'),
+  './cart.js': inlineModule('globalThis.initializationSteps.push("cart-ready");'),
+});
+const initialization = commerceInitializers.default();
+await new Promise(setImmediate);
+assert.deepEqual(global.initializationSteps, ['restoring']);
+releaseInitialization();
+await initialization;
+assert.deepEqual(global.initializationSteps, [
+  'restoring', 'restored', 'authorized', 'auth-ready', 'cart-ready',
+]);
+delete global.initializationGate;
+delete global.initializationSteps;
+delete global.initializationToken;
 
 const { WEB_SDK_CONFIG } = await sourceModule('../../scripts/martech-config.js', {
   './analytics-page.js': inlineModule(`
