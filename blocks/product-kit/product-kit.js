@@ -103,8 +103,9 @@ export function kitView(kit, {
     selectionStatus.setAttribute('role', 'status');
     card.append(title, price, selectionStatus);
     if (bundleQuantities) {
-      card.append(el('p', `${entry.quantity} required for this kit;`
-        + ` ${entry.cart_quantity} already in your cart.`, 'product-kit__selection'));
+      const quantityText = addAll ? `${entry.quantity} included in this kit.`
+        : `${entry.quantity} required for this kit; ${entry.cart_quantity} already in your cart.`;
+      card.append(el('p', quantityText, 'product-kit__selection'));
     }
     if (needsAddition(state) && product.options?.length) {
       const options = el('fieldset');
@@ -182,11 +183,14 @@ export function kitView(kit, {
       const before = addAll || bundleQuantities ? await getCart() : null;
       if (!isCurrent()) throw new Error('Your account changed. Review your cart before continuing.');
       const selections = states.filter((state) => bundleQuantities || needsAddition(state))
-        .map((state) => ({
-          sku: state.selected.sku,
-          quantity: bundleQuantities
-            ? Math.max(0, state.entry.quantity - quantityOf(before, state.selected.sku)) : 1,
-        })).filter(({ quantity }) => quantity > 0);
+        .map((state) => {
+          let quantity = 1;
+          if (bundleQuantities) {
+            quantity = addAll ? state.entry.quantity
+              : Math.max(0, state.entry.quantity - quantityOf(before, state.selected.sku));
+          }
+          return { sku: state.selected.sku, quantity };
+        }).filter(({ quantity }) => quantity > 0);
       if (!selections.length) throw new Error('Your cart already contains this kit. Review your cart.');
       if (validateAddition) await validateAddition(before, selections);
       if (!isCurrent()) throw new Error('This kit changed. Check the offer again before continuing.');
