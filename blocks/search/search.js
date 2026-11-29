@@ -35,6 +35,7 @@ const LABELS = {
   thinking: 'Summarising WKND content…',
   noResults: 'No pages match “{query}”. Try WKND Sherpa for a tailored answer.',
   error: 'Search is unavailable right now.',
+  summaryError: 'The AI summary is unavailable right now. You can still browse the results below.',
   retry: 'Try again',
   askSherpa: 'Ask WKND Sherpa',
   askSherpaQuery: 'Ask WKND Sherpa about “{query}”',
@@ -146,6 +147,7 @@ async function contentAi(route, body, signal) {
 }
 
 const searchPages = (query, signal) => contentAi('search', {
+  scope: 'editorial',
   query: { type: 'vector', text: query },
   queryOptions: { pagination: { limit: PAGE_LIMIT } },
 }, signal);
@@ -417,8 +419,13 @@ async function runSearch(query, requestId) {
       renderSummary(data);
       if (data?.grounded) pushSearchEvent('siteSearchSummary', { phrase: query, grounded: true });
     })
-    .catch(() => {
-      if (current()) renderSummary(null);
+    .catch((e) => {
+      if (current() && e.name !== 'AbortError') {
+        els.summaryPanel.setAttribute('aria-busy', 'false');
+        els.summaryPanel.hidden = false;
+        els.summarySources.hidden = true;
+        renderMessage(els.summaryText, LABELS.summaryError, true);
+      }
     });
 
   await Promise.allSettled([products, pages]);

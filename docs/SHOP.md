@@ -77,12 +77,24 @@ and keeps ordinary cart editing and checkout available.
 
 - **Opening it.** Focusing the header "Ask WKND" pill opens the modal. Pages can also author a `search` block, which renders a trigger button.
 - **What it shows:**
-  - Content AI page results, deduped per page; OF1 knowledge and infrastructure pages are excluded.
+  - Content AI editorial page results, deduped per page. The server excludes shop,
+    OF1 knowledge, templates, promotion landing pages and infrastructure before ranking.
   - A **grounded** AI summary from `gensearch`, hidden when Content AI has no grounded answer.
   - Up to 4 products from Mesh `productSearch`.
   - Trending gear from the `wknd-trending` unit, plus recent searches (stored locally only).
+- **Failures.** A valid ungrounded answer remains hidden. A failed summary request
+  shows an unavailable message and Try again, while usable editorial and gear results remain.
 - **Hand-off.** Enter, or **Ask WKND Sherpa**, goes to `/of1?q=…` as the header form did before.
-- **Indexing.** Content AI crawls the live sitemap daily at 05:00 UTC. Shop pages are indexed once they are published.
+- **Indexing.** The search source is `wknd-adventures-search`; its default `fulltext`
+  space indexes the mapped text/title/description and supports filtering `source`.
+  The older `wknd-adventures` source had a default space targeting an absent field
+  and did not return grounded generation, even for known indexed content.
+  Retain the canonical live sitemap for published shop and editorial discovery.
+  Supplement it with the public Content AI proxy's `/sitemap.xml`, which derives
+  existing editorial `.plain.html` endpoints from the canonical sitemap rather
+  than maintaining a static article or query list. Configure daily 05:00 UTC
+  acquisition only after validating that source and its feed.
+  OF1's unscoped retrieval stays unchanged; only the modal requests the editorial lane.
 
 ## OF1 gear recommendations
 
