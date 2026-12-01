@@ -19,6 +19,11 @@ import {
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { wrapLibraryPreviewPage, getPreviewOptionsForDaPath } from './wrap-library-preview.mjs';
+import {
+  normalizeBlockLibraryRow,
+  toSidekickBlockRow,
+  toSidekickPreviewPath,
+} from './library-urls.mjs';
 
 const ORG = process.env.DA_ORG || 'znikolovski';
 const SITE = process.env.DA_SITE || process.argv.find((a) => a.startsWith('--site='))?.slice(7) || 'masterclass-demo';
@@ -288,33 +293,11 @@ function buildDaConfig(existing) {
   );
 }
 
-/**
- * Sidekick fetches `{origin}{path}.plain.html` for markup and `{origin}{path}` as the
- * styled shell. Paths must be site-relative preview URLs like `/blocks/cards/cards.html`,
- * not content.da.live URLs (those resolve to `/org/site/blocks/...` and break previews).
- * @param {string} daPath
- * @returns {string}
- */
-function toSidekickPreviewPath(daPath) {
-  if (!daPath) return daPath;
-  const pathname = daPath.includes('://') ? new URL(daPath).pathname : daPath;
-  const match = pathname.match(/\/((?:blocks\/aero\/[^/]+|(?:blocks|templates)\/[^/]+)\/[^/.]+)\.html$/);
-  if (match) return `/${match[1]}.html`;
-  if (pathname.match(/\/(blocks|templates)\//)) {
-    return pathname.endsWith('.html') ? pathname : `${pathname}.html`;
-  }
-  return pathname;
-}
-
 /** Sidekick Library plugin reads /tools/sidekick/library.json (config/sidekick.json). */
 function syncSidekickLibrary(root, site = SITE) {
   const blocks = JSON.parse(readFileSync(getLibraryBlocksPath(site), 'utf8'));
   const templates = JSON.parse(readFileSync(join(root, 'library/templates.json'), 'utf8'));
-  let blocksData = blocks.data.map(({ name, path, value }) => ({
-    name,
-    path: toSidekickPreviewPath(path || value),
-    value: value || path,
-  }));
+  let blocksData = blocks.data.map((row) => toSidekickBlockRow(row, PREVIEW_BASE));
   let templatesData = templates.data.map(({ key, path, value }) => ({
     name: key,
     key,
@@ -379,12 +362,8 @@ function normalizeLibrarySheets(root) {
 
   const blocks = JSON.parse(readFileSync(blocksPath, 'utf8'));
   blocks.columns = ['name', 'path', 'value'];
-  blocks.data = blocks.data.map(({ name, path, value }) => {
-    const previewUrl = `${PREVIEW_BASE}${toSidekickPreviewPath(path || value)}`;
-    const contentUrl = toContentDaUrl(previewUrl);
-    // DA spec: path = content-bus block document; value = code-bus preview shell (EW fallback).
-    return { name, path: contentUrl, value: previewUrl };
-  });
+  // EW previews use the public code-bus document in path and inserts from the content-bus value.
+  blocks.data = blocks.data.map((row) => normalizeBlockLibraryRow(row, PREVIEW_BASE, CONTENT_BASE));
   writeFileSync(blocksPath, `${JSON.stringify(blocks, null, 2)}\n`);
 }
 
