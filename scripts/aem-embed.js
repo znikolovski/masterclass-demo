@@ -7,6 +7,11 @@
 import { EmbedElement } from './embed-core.js';
 
 export class AEMEmbed extends EmbedElement {
+  constructor() {
+    super();
+    window.hlx.suppressCanvasAgents = true;
+  }
+
   async decorateContent(main, origin) {
     const { decorateMain } = await import(`${origin}${window.hlx.codeBasePath}/scripts/scripts.js`);
     if (decorateMain) await decorateMain(main, true);

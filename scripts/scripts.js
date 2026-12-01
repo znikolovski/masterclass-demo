@@ -31,6 +31,7 @@ import {
 } from './target-delivery.js';
 import { initTargetAnalytics, pushTargetPageContext } from './target-analytics.js';
 import { getNativeContext } from './native-context.js';
+import { isCanvasAgentContext } from './canvas-agents.js';
 import {
   optimizePictures,
   buildHeroAdventureLcpUrls,
@@ -1496,11 +1497,11 @@ async function loadLazy(doc) {
 })();
 
 /**
- * Loads an Experience Workspace canvas agent (remote ES module) when the page is framed.
+ * Loads an Experience Workspace canvas agent only in a recognized authoring context.
  * @param {string} url Absolute module URL
  */
 function loadCanvasAgent(url) {
-  if (window.top !== window) import(url).catch(() => {});
+  if (isCanvasAgentContext()) import(url).catch(() => {});
 }
 
 // Block Source: lets the Experience Workspace plugin preview branch blocks on the canvas.
@@ -1512,6 +1513,10 @@ loadCanvasAgent('https://28538-copycheck.adobeio-static.net/agent.js');
 
 // Plane: lets the Experience Workspace Plane panel attach screenshots of the canvas to comments.
 loadCanvasAgent('https://28538-planeew.adobeio-static.net/agent.js');
+
+// Design System: lets the Experience Workspace Design System panel
+// attach design contracts to the canvas.
+loadCanvasAgent('https://28538-designcontract-stage.adobeio-static.net/agent.js');
 
 /**
  * Loads everything that happens a lot later,
