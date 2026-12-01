@@ -60,6 +60,11 @@ const SHARED_MODULES = [
     exports: ['createResponsivePicture'],
     purpose: 'Responsive images and hero media',
   },
+  {
+    path: 'scripts/canvas-agents.js',
+    exports: ['getCanvasAncestorHostnames', 'isCanvasAgentContext'],
+    purpose: 'Experience Workspace canvas-agent context detection',
+  },
 ];
 
 const ANTIPATTERNS = [
