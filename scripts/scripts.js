@@ -1484,6 +1484,10 @@ loadCanvasAgent('https://28538-copycheck.adobeio-static.net/agent.js');
 // Plane: lets the Experience Workspace Plane panel attach screenshots of the canvas to comments.
 loadCanvasAgent('https://28538-planeew.adobeio-static.net/agent.js');
 
+// Design System: lets the Experience Workspace Design System panel
+// attach design contracts to the canvas.
+loadCanvasAgent('https://28538-designcontract-stage.adobeio-static.net/agent.js');
+
 /**
  * Loads everything that happens a lot later,
  * without impacting the user experience.
