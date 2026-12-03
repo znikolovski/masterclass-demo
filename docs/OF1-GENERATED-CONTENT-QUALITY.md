@@ -105,6 +105,12 @@ source identity instead of inheriting unrelated examples.
 
 ## Site-side mitigations
 
+- Single-adventure deep dives expose a Sherpa continuation panel even without
+  article cards. The panel links to published field notes by matching catalog
+  titles against the current query, then the current turn's adventure headings.
+  It does not construct article URLs from arbitrary incoming `adv` values.
+  Catalog failures remain visible without removing the Sherpa action.
+
 - All 17 captured pages retain their original text and now include contextual
   native images, descriptive captions, and canonical article citations.
 - Image paragraphs include readable source destinations so retrieved passages

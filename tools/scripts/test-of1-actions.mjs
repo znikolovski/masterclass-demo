@@ -458,6 +458,60 @@ try {
   assert(refused[2].error.includes('2 assets'));
   await provenance.close();
   process.stdout.write('PASS missing, unknown and ambiguous captions refuse image substitution\n');
+
+  const deepDiveTitle = 'Ohrid: City of a Thousand Churches';
+  const deepDiveQuery = `Tell me about ${deepDiveTitle} \u2014 North Macedonia Travel`;
+  events.splice(
+    0,
+    events.length,
+    {
+      type: 'section', format: 'html', index: 0, html: `<div class="hero-adventure"><div><div><h1>${deepDiveTitle}</h1></div></div></div>`,
+    },
+    ...[1, 2].map((index) => ({
+      type: 'section',
+      format: 'html',
+      index,
+      html: '<div class="adventure-facts"><div><div>Location</div><div>Ohrid, North Macedonia</div></div></div>',
+    })),
+    { type: 'suggestions', suggestions: [{ label: 'Keep exploring', query: 'Yosemite' }] },
+    { type: 'done', template: 'deep-dive', title: deepDiveTitle },
+  );
+  const handoffUrl = `${base}/of1?llm_app_ctx=${encodeURIComponent(deepDiveQuery)}&adv=ohrid-city-of-thousand-churches&redirectUrl=https%3A%2F%2Fchatgpt.com%2F`;
+  await page.goto(handoffUrl);
+  const deepDivePanel = page.locator('.generated-section .sherpa-options');
+  const story = deepDivePanel.getByRole('link', { name: `Read the field notes: ${deepDiveTitle}`, exact: true });
+  await story.waitFor();
+  await page.locator('.generative-suggestions').waitFor();
+  assert.equal(await deepDivePanel.count(), 1, 'one deep-dive panel across streamed facts sections');
+  assert.equal(await story.getAttribute('href'), 'https://wknd-adventures.run.place/blog/ohrid-city-of-thousand-churches');
+  const deepDiveChat = deepDivePanel.getByRole('link', { name: 'Chat with WKND Sherpa', exact: true });
+  const deepDivePrompt = new URLSearchParams((await deepDiveChat.getAttribute('href')).split('?')[1]);
+  assert.equal(deepDivePrompt.get('send'), 'true');
+  assert(deepDivePrompt.get('prompt').includes(deepDiveQuery));
+  assert(deepDivePrompt.get('prompt').includes(`The options shown include: ${deepDiveTitle}.`));
+  await [375, 768, 1280].reduce(async (previous, width) => {
+    await previous;
+    await page.setViewportSize({ width, height: 900 });
+    assert(await deepDiveChat.isVisible());
+    assert(await story.isVisible());
+    assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  }, Promise.resolve());
+  // Follow-ups must not reuse the original incoming adventure identifier.
+  events[0].html = '<div class="hero-adventure"><div><div><h1>Yosemite</h1></div></div></div>';
+  await page.locator('.generative-suggestions:not(.dimmed) .suggestion-input').fill('Yosemite');
+  await page.locator('.generative-suggestions:not(.dimmed) .suggestion-submit').click();
+  await page.waitForFunction(() => document.querySelectorAll('.generative-suggestions').length === 2);
+  assert.equal(await deepDivePanel.count(), 2);
+  assert.equal(await deepDivePanel.last().locator('a[href*="ohrid-city-of-thousand-churches"]').count(), 0);
+  assert.equal(await story.count(), 1, 'earlier turn retains its source');
+  await page.route('**/of1/config/knowledge.json', (route) => route.fulfill({ status: 503, body: 'Unavailable' }));
+  await page.goto(handoffUrl);
+  await deepDivePanel.getByRole('status').waitFor();
+  assert((await deepDivePanel.getByRole('status').textContent()).includes('unavailable'));
+  assert(await deepDiveChat.isVisible(), 'source failure must not remove Sherpa');
+  assert.equal(await deepDivePanel.locator('a[href*="/blog/"]').count(), 0);
+  assert.deepEqual(errors, []);
+  process.stdout.write('PASS card-free Ohrid source and Sherpa, responsive layout, streamed deduplication, follow-up isolation and catalog failure\n');
 } finally {
   await browser.close();
 }

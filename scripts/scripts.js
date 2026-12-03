@@ -776,7 +776,8 @@ export function decorateMain(main) {
     }
   }
   if (isGeneratedOf1) {
-    const result = isProductOf1 || main.querySelector('.cards .cards-card-actions')?.closest('.cards');
+    const result = isProductOf1 || main.querySelector('.cards .cards-card-actions')?.closest('.cards')
+      || main.querySelector('.adventure-facts');
     const sections = [...document.querySelector('main').children];
     const turnStart = sections.findLastIndex((section) => section.classList.contains('of1-turn-anchor'));
     const hasSherpa = sections.slice(turnStart + 1)
