@@ -1,0 +1,47 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "WKND Identity, Consent and Audience Data Flow",
+    "quality_profile": "showcase",
+    "viewBox": [1180, 900],
+    "views": [
+      { "id": "collection", "label": "Signal collection", "focus": ["web_events", "muse_events", "consent", "edge"], "note": "See browser, native and headless signals converge behind one consent boundary." },
+      { "id": "qualification", "label": "Qualification", "focus": ["edge", "aam", "segments"], "note": "The same canonical traits evaluate into shared WKND audiences." },
+      { "id": "consumption", "label": "Authorized consumption", "focus": ["segments", "receiver", "commerce", "target", "analytics"], "note": "Audience consumers receive only the facts their purpose authorizes." }
+    ]
+  },
+  "stages": [
+    { "label": "Sources" },
+    { "label": "Consent + identity" },
+    { "label": "Edge + AAM" },
+    { "label": "Membership + reporting" },
+    { "label": "Consumers" }
+  ],
+  "nodes": [
+    { "id": "web_events", "type": "frontend", "label": "EDS + iOS", "stage": 0, "row": 0, "width": 126 },
+    { "id": "muse_events", "type": "backend", "label": "Meta Muse", "stage": 0, "row": 4, "width": 126 },
+    { "id": "consent", "type": "security", "label": "Account Consent", "stage": 1, "row": 1, "tag": "first-party", "width": 126 },
+    { "id": "alias", "type": "security", "label": "Server Alias", "stage": 1, "row": 4, "tag": "identity", "width": 126 },
+    { "id": "edge", "type": "cloud", "label": "Adobe Edge", "stage": 2, "row": 1, "yOffset": 34 },
+    { "id": "aam", "type": "cloud", "label": "Audience Manager", "stage": 2, "row": 4 },
+    { "id": "segments", "type": "database", "label": "Shared Segments", "stage": 3, "row": 2 },
+    { "id": "receiver", "type": "security", "label": "Signed Intake", "stage": 3, "row": 4, "yOffset": 34 },
+    { "id": "analytics", "type": "cloud", "label": "Analytics", "stage": 4, "row": 0 },
+    { "id": "target", "type": "backend", "label": "Target", "stage": 4, "row": 3 },
+    { "id": "commerce", "type": "security", "label": "Commerce", "stage": 4, "row": 4 }
+  ],
+  "flows": [
+    { "from": "web_events", "to": "consent", "label": "authenticated behavior", "classification": "behavioral", "variant": "security" },
+    { "from": "muse_events", "to": "consent", "label": "lease check", "classification": "consent gate", "variant": "security" },
+    { "from": "consent", "to": "alias", "label": "granted only", "classification": "consent generation", "variant": "security" },
+    { "from": "consent", "to": "edge", "label": "gated events", "classification": "consented events", "variant": "emphasis", "labelAt": [550, 240] },
+    { "from": "alias", "to": "edge", "label": "WKND alias", "classification": "authenticated identity", "variant": "security", "channelX": 470, "labelAt": [426, 480] },
+    { "from": "edge", "to": "aam", "label": "canonical page fields", "classification": "trait inputs" },
+    { "from": "aam", "to": "segments", "label": "rule evaluation", "classification": "membership", "variant": "emphasis" },
+    { "from": "aam", "to": "receiver", "label": "signed export", "classification": "signed payload", "variant": "security", "labelAt": [638, 680] },
+    { "from": "edge", "to": "analytics", "label": "reporting events", "classification": "measurement" },
+    { "from": "segments", "to": "target", "label": "shared audience", "classification": "personalization", "variant": "dashed" },
+    { "from": "receiver", "to": "commerce", "label": "membership fact", "classification": "bounded consumption", "variant": "security", "labelAt": [853, 680] }
+  ]
+}

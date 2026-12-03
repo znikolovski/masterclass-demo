@@ -1,0 +1,61 @@
+{
+  "schema_version": 1,
+  "diagram_type": "sequence",
+  "meta": {
+    "title": "WKND Climbing Demo — One Connected Experience",
+    "quality_profile": "showcase",
+    "viewBox": [1080, 1160],
+    "column_fit": "spread",
+    "views": [
+      { "id": "muse-consent", "label": "Muse consent and qualification", "focus": ["shopper", "muse", "account", "edge", "aam"], "note": "See the no-consent and granted-consent branches for headless activity." },
+      { "id": "of1-cart", "label": "OF1 kit to authoritative cart", "focus": ["shopper", "of1", "mesh", "commerce"], "note": "Relevant merchandising is separated from financial eligibility." },
+      { "id": "flight-link", "label": "Flight-linked continuation", "focus": ["shopper", "aero", "commerce", "mesh"], "note": "A verified booking can unlock a separately claimed kit offer." }
+    ]
+  },
+  "participants": [
+    { "id": "shopper", "type": "external", "label": "Shopper", "sublabel": "authenticated" },
+    { "id": "muse", "type": "frontend", "label": "Meta Muse", "sublabel": "MCP client" },
+    { "id": "account", "type": "security", "label": "WKND Account" },
+    { "id": "edge", "type": "cloud", "label": "Adobe Edge", "sublabel": "XDM collector" },
+    { "id": "aam", "type": "cloud", "label": "AAM", "sublabel": "traits + segments" },
+    { "id": "of1", "type": "backend", "label": "OF1", "sublabel": "generated" },
+    { "id": "mesh", "type": "security", "label": "API Mesh", "sublabel": "GraphQL" },
+    { "id": "commerce", "type": "backend", "label": "Commerce", "sublabel": "price + stock" },
+    { "id": "aero", "type": "external", "label": "WKND Aero", "sublabel": "booking" }
+  ],
+  "segments": [
+    { "from": 150, "to": 520, "label": "Discover + qualify" },
+    { "from": 540, "to": 790, "label": "Surface + add complete kit" },
+    { "from": 810, "to": 1040, "label": "Book + unlock linked offer" }
+  ],
+  "messages": [
+    { "from": "shopper", "to": "muse", "y": 184, "label": "Show me climbing adventures" },
+    { "from": "muse", "to": "account", "y": 224, "label": "check fresh consent lease", "variant": "security" },
+    { "from": "account", "to": "muse", "y": 266, "label": "consent absent → account opt-in link", "variant": "return", "note": "No Edge event is sent." },
+    { "from": "shopper", "to": "account", "y": 308, "label": "explicit opt-in on WKND account", "variant": "security" },
+    { "from": "account", "to": "muse", "y": 350, "label": "fresh pseudonymous alias", "variant": "return" },
+    { "from": "muse", "to": "edge", "y": 392, "label": "climbing + inspiration signal", "variant": "security" },
+    { "from": "edge", "to": "aam", "y": 434, "label": "authenticated canonical fields", "variant": "emphasis" },
+    { "from": "edge", "to": "aam", "y": 476, "label": "evaluate Interest / Planner traits", "variant": "dashed", "note": "Collected is not immediate qualification." },
+    { "from": "shopper", "to": "of1", "y": 572, "label": "Plan a climbing weekend" },
+    { "from": "of1", "to": "mesh", "y": 614, "label": "merchandising discovery", "variant": "emphasis" },
+    { "from": "mesh", "to": "commerce", "y": 656, "label": "semantic + current catalog lookup" },
+    { "from": "commerce", "to": "of1", "y": 698, "label": "complete Send Climb Kit", "variant": "return" },
+    { "from": "shopper", "to": "commerce", "y": 740, "label": "select variants + Add all", "variant": "emphasis" },
+    { "from": "commerce", "to": "shopper", "y": 782, "label": "authoritative cart + eligible savings", "variant": "return" },
+    { "from": "shopper", "to": "aero", "y": 842, "label": "select and confirm flight" },
+    { "from": "aero", "to": "commerce", "y": 884, "label": "owned booking reference", "variant": "security" },
+    { "from": "commerce", "to": "shopper", "y": 926, "label": "booking-linked kit available to claim", "variant": "return" },
+    { "from": "shopper", "to": "commerce", "y": 968, "label": "claim + add complete kit", "variant": "emphasis" },
+    { "from": "commerce", "to": "shopper", "y": 1018, "label": "fresh cart, savings and expiry", "variant": "return" }
+  ],
+  "activations": [
+    { "participant": "muse", "from": 178, "to": 404, "type": "backend" },
+    { "participant": "account", "from": 216, "to": 358, "type": "security" },
+    { "participant": "edge", "from": 386, "to": 442, "type": "cloud" },
+    { "participant": "of1", "from": 566, "to": 706, "type": "backend" },
+    { "participant": "commerce", "from": 650, "to": 788, "type": "backend" },
+    { "participant": "aero", "from": 836, "to": 892, "type": "external" },
+    { "participant": "commerce", "from": 878, "to": 1018, "type": "backend" }
+  ]
+}

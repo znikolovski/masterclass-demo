@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "WKND Connected Experience Solution",
+    "quality_profile": "showcase",
+    "viewBox": [1320, 900],
+    "views": [
+      { "id": "experience", "label": "Experience surfaces", "focus": ["web_ios", "muse", "eds_of1", "mcp_apps", "aero"], "note": "Follow how the same WKND experience is reached from web, native and conversational channels." },
+      { "id": "decision", "label": "Decision services", "focus": ["edge", "aam", "target", "commerce", "aam_receiver"], "note": "Separate audience definition and delivery from authoritative commerce decisions." },
+      { "id": "measurement", "label": "Measurement loop", "focus": ["edge", "analytics", "aam", "brevo"], "note": "See reporting, audience qualification and approved activation consumers." }
+    ]
+  },
+  "components": [
+    { "id": "web_ios", "type": "frontend", "label": "Web + iOS", "sublabel": "shared WKND journey", "pos": [36, 180], "size": [160, 64] },
+    { "id": "muse", "type": "frontend", "label": "Conversational AI", "sublabel": "Meta Muse · ChatGPT · Claude", "pos": [36, 430], "size": [160, 64] },
+    { "id": "eds_of1", "type": "cloud", "label": "EDS + OF1", "sublabel": "content + generated kits", "pos": [280, 130], "size": [196, 72] },
+    { "id": "mcp_apps", "type": "backend", "label": "LLM Apps / MCP", "sublabel": "actions, auth and tool registry", "pos": [280, 390], "size": [196, 72] },
+    { "id": "aero", "type": "external", "label": "WKND Aero", "sublabel": "flight search and booking", "pos": [280, 650], "size": [196, 72] },
+    { "id": "edge", "type": "cloud", "label": "Adobe Edge", "sublabel": "event collection", "pos": [570, 290], "size": [194, 72] },
+    { "id": "aam", "type": "cloud", "label": "Audience Manager", "sublabel": "canonical traits and segments", "pos": [850, 120], "size": [190, 70] },
+    { "id": "target", "type": "backend", "label": "Adobe Target", "sublabel": "experience decisioning", "pos": [850, 300], "size": [190, 70] },
+    { "id": "analytics", "type": "cloud", "label": "Adobe Analytics", "sublabel": "reporting + journey evidence", "pos": [850, 480], "size": [190, 70] },
+    { "id": "commerce", "type": "backend", "label": "Commerce + Mesh", "sublabel": "cart + eligibility", "pos": [850, 660], "size": [190, 70] },
+    { "id": "aam_receiver", "type": "security", "label": "AAM Receiver", "sublabel": "signed intake + durable worker", "pos": [1100, 180], "size": [174, 70] },
+    { "id": "brevo", "type": "external", "label": "Brevo", "sublabel": "approved audience activation", "pos": [1100, 480], "size": [174, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Customer channels", "wraps": ["web_ios", "muse"], "pad": 14 },
+    { "kind": "region", "label": "WKND experience services", "wraps": ["eds_of1", "mcp_apps", "aero"], "pad": 14 },
+    { "kind": "region", "label": "Adobe experience platform", "wraps": ["edge", "aam", "target", "analytics"], "pad": 14 },
+    { "kind": "security-group", "label": "Authorized transaction + activation", "wraps": ["commerce", "aam_receiver", "brevo"], "pad": 14 }
+  ],
+  "connections": [
+    { "from": "web_ios", "to": "eds_of1", "label": "content + journeys", "labelAt": [238, 258] },
+    { "from": "web_ios", "to": "edge", "label": "behavioral events", "variant": "dashed" },
+    { "from": "muse", "to": "mcp_apps", "label": "MCP tool calls" },
+    { "from": "muse", "to": "eds_of1", "label": "load LLM widget", "variant": "emphasis", "fromSide": "left", "toSide": "left", "via": [[10, 462], [10, 80], [250, 80], [250, 166]], "labelAt": [165, 80] },
+    { "from": "mcp_apps", "to": "edge", "label": "consented intent signals", "variant": "security", "labelAt": [520, 376] },
+    { "from": "mcp_apps", "to": "commerce", "label": "authoritative reads + writes" },
+    { "from": "mcp_apps", "to": "aero", "label": "flight handoff", "labelAt": [378, 520] },
+    { "from": "eds_of1", "to": "edge", "label": "events + personalization", "labelAt": [520, 270] },
+    { "from": "edge", "to": "aam", "label": "qualified signals" },
+    { "from": "edge", "to": "analytics", "label": "reporting events" },
+    { "from": "aam", "to": "target", "label": "shared audiences", "variant": "dashed", "labelAt": [1010, 240] },
+    { "from": "aam", "to": "aam_receiver", "label": "signed outbound membership", "variant": "security", "labelAt": [1070, 270] },
+    { "from": "aam_receiver", "to": "brevo", "label": "approved activation", "variant": "dashed", "labelAt": [1260, 330] }
+  ]
+}

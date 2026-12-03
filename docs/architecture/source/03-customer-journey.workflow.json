@@ -1,0 +1,52 @@
+{
+  "schema_version": 1,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "WKND Connected Customer Journey",
+    "quality_profile": "showcase",
+    "viewBox": [1220, 900],
+    "views": [
+      { "id": "discover-plan", "label": "Discover and plan", "focus": ["discover", "content", "plan", "permission"], "note": "A web or conversational action begins the cross-channel journey." },
+      { "id": "personalize-shop", "label": "Personalize and shop", "focus": ["qualify", "of1", "kit", "discount"], "note": "Audience relevance and Commerce eligibility remain separate steps." },
+      { "id": "book-return", "label": "Book and return", "focus": ["flight", "claim"], "note": "A verified Aero booking can unlock a separate Commerce kit offer." }
+    ]
+  },
+  "lanes": [
+    { "id": "customer", "label": "Customer" },
+    { "id": "experience", "label": "Web + LLM Experience" },
+    { "id": "audience", "label": "Audience + Consent" },
+    { "id": "shop", "label": "Shopping Experience" },
+    { "id": "commerce", "label": "Commerce" },
+    { "id": "travel", "label": "Aero" }
+  ],
+  "phases": [
+    { "id": "inspire", "label": "Discover + plan", "fromCol": 0, "toCol": 1 },
+    { "id": "qualify", "label": "Consent + qualify", "fromCol": 2, "toCol": 2, "variant": "security" },
+    { "id": "convert", "label": "Shop + travel", "fromCol": 3, "toCol": 5, "variant": "emphasis" }
+  ],
+  "mainPath": ["discover", "content", "plan", "permission", "qualify", "of1", "kit", "discount", "flight", "claim"],
+  "nodes": [
+    { "id": "discover", "lane": "customer", "col": 0, "type": "external", "label": "Ask or browse", "sublabel": "climbing interest" },
+    { "id": "content", "lane": "experience", "col": 0, "type": "frontend", "label": "EDS experience", "sublabel": "EDS widgets" },
+    { "id": "plan", "lane": "experience", "col": 1, "type": "backend", "label": "Plan adventure", "sublabel": "briefing + gear", "width": 110 },
+    { "id": "permission", "lane": "audience", "col": 2, "type": "security", "label": "Opt in", "sublabel": "preferences", "width": 92 },
+    { "id": "qualify", "lane": "audience", "col": 3, "type": "cloud", "label": "Qualify", "sublabel": "AAM segment", "width": 92 },
+    { "id": "of1", "lane": "experience", "col": 3, "type": "backend", "label": "OF1", "sublabel": "complete kit", "width": 92 },
+    { "id": "kit", "lane": "shop", "col": 4, "type": "frontend", "label": "Choose kit", "sublabel": "choose + add", "width": 92 },
+    { "id": "discount", "lane": "commerce", "col": 4, "type": "security", "label": "Check offer", "sublabel": "quote + stock", "width": 92 },
+    { "id": "flight", "lane": "travel", "col": 5, "type": "external", "label": "Book flight", "sublabel": "Aero confirmation", "width": 92 },
+    { "id": "claim", "lane": "commerce", "col": 5, "type": "backend", "label": "Claim offer", "sublabel": "booking verified", "width": 92 }
+  ],
+  "edges": [
+    { "from": "discover", "to": "content", "role": "main", "variant": "emphasis" },
+    { "from": "content", "to": "plan" },
+    { "from": "plan", "to": "permission", "label": "first use or absent grant", "route": "drop", "fromSide": "bottom", "toSide": "top" },
+    { "from": "permission", "to": "qualify", "label": "fresh lease", "variant": "security", "labelAt": [365, 410] },
+    { "from": "qualify", "to": "of1", "label": "audience context", "variant": "dashed" },
+    { "from": "plan", "to": "of1", "label": "semantic context", "variant": "emphasis" },
+    { "from": "of1", "to": "kit", "label": "full composition", "labelAt": [500, 410] },
+    { "from": "kit", "to": "discount", "label": "variants + cart" },
+    { "from": "discount", "to": "flight", "label": "continue itinerary", "role": "branch" },
+    { "from": "flight", "to": "claim", "label": "confirmed booking_id", "variant": "security" }
+  ]
+}

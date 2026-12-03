@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "WKND Runtime and Integration Topology",
+    "quality_profile": "showcase",
+    "viewBox": [1260, 900],
+    "views": [
+      { "id": "experience-runtime", "label": "Experience runtime", "focus": ["clients", "eds_of1", "mcp", "mesh_commerce"], "note": "Follow web, native and headless entry points into WKND experiences and transactions." },
+      { "id": "commerce-authority", "label": "Commerce authority", "focus": ["mesh_commerce", "commerce_sources"], "note": "All decisions use fresh catalog, stock, quote and booking state." },
+      { "id": "audience-runtime", "label": "Audience runtime", "focus": ["consent", "edge_aam", "signed_intake"], "note": "Collection, qualification and approved downstream intake remain separate." }
+    ]
+  },
+  "components": [
+    { "id": "clients", "type": "frontend", "label": "Web + iOS + LLM Hosts", "sublabel": "Muse · ChatGPT · Claude", "pos": [36, 390], "size": [180, 70] },
+    { "id": "eds_of1", "type": "cloud", "label": "EDS + OF1", "sublabel": "content, search, generated kits", "pos": [320, 130], "size": [190, 70] },
+    { "id": "mcp", "type": "backend", "label": "LLM Apps MCP", "sublabel": "action runtime + tool registry", "pos": [320, 390], "size": [190, 70] },
+    { "id": "consent", "type": "security", "label": "WKND Account", "sublabel": "opt-in and alias lease", "pos": [320, 650], "size": [190, 70] },
+    { "id": "edge_aam", "type": "cloud", "label": "Edge + AAM + Analytics", "sublabel": "collection, segments, reporting", "pos": [650, 130], "size": [210, 70] },
+    { "id": "mesh_commerce", "type": "security", "label": "Mesh + Commerce", "sublabel": "typed APIs and transaction state", "pos": [650, 390], "size": [210, 70] },
+    { "id": "signed_intake", "type": "security", "label": "AAM Intake", "sublabel": "signed receiver + worker", "pos": [980, 130], "size": [190, 70] },
+    { "id": "commerce_sources", "type": "database", "label": "Commerce + Aero Sources", "sublabel": "stock + booking state", "pos": [980, 390], "size": [190, 70] }
+  ],
+  "boundaries": [
+    { "kind": "region", "label": "Customer channels", "wraps": ["clients"], "pad": 14 },
+    { "kind": "region", "label": "WKND experience services", "wraps": ["eds_of1", "mcp", "consent"], "pad": 14 },
+    { "kind": "security-group", "label": "Adobe + transaction integration plane", "wraps": ["edge_aam", "mesh_commerce", "signed_intake", "commerce_sources"], "pad": 14 }
+  ],
+  "connections": [
+    { "from": "clients", "to": "eds_of1", "label": "web + widget surfaces", "labelAt": [265, 330] },
+    { "from": "clients", "to": "mcp", "label": "MCP tools", "labelAt": [220, 370] },
+    { "from": "clients", "to": "consent", "label": "account opt-in" },
+    { "from": "eds_of1", "to": "edge_aam", "label": "XDM events", "labelAt": [500, 230] },
+    { "from": "eds_of1", "to": "mesh_commerce", "label": "catalog + kits", "fromSide": "right", "toSide": "left", "via": [[580, 165], [580, 425]], "labelAt": [500, 260] },
+    { "from": "mcp", "to": "consent", "label": "fresh lease", "variant": "security", "labelAt": [455, 540] },
+    { "from": "mcp", "to": "edge_aam", "label": "consented intent", "variant": "security", "fromSide": "bottom", "toSide": "top", "via": [[415, 520], [1200, 520], [1200, 60], [755, 60]], "labelAt": [1050, 60] },
+    { "from": "mcp", "to": "mesh_commerce", "label": "signed calls", "labelAt": [620, 480] },
+    { "from": "edge_aam", "to": "signed_intake", "label": "signed export", "variant": "security", "labelAt": [920, 225] },
+    { "from": "mesh_commerce", "to": "commerce_sources", "label": "authoritative state", "labelAt": [920, 480] }
+  ]
+}
