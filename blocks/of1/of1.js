@@ -1,5 +1,6 @@
 import { decorateMain } from '../../scripts/scripts.js';
 import { loadSections, readBlockConfig } from '../../scripts/aem.js';
+import { addOf1AdventureCards } from '../../scripts/of1-context.js';
 
 const DEFAULT_WORKER_URL = 'https://of1-gen-web-service.franklin-prod.workers.dev';
 
@@ -10,6 +11,7 @@ const DEFAULT_WORKER_URL = 'https://of1-gen-web-service.franklin-prod.workers.de
 async function decorateAndLoad(sectionHtml) {
   const tempMain = document.createElement('main');
   tempMain.innerHTML = `<div>${sectionHtml}</div>`;
+  await addOf1AdventureCards(tempMain);
   decorateMain(tempMain);
   await loadSections(tempMain);
   return Array.from(tempMain.querySelectorAll(':scope > div'));
