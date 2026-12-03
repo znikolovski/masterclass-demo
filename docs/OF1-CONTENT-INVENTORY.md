@@ -241,6 +241,16 @@ defines the optional assisted journey cohort.
 Run `node tools/scripts/test-of1-actions.mjs` against the local server to check
 the handoff, prompt encoding, responsive actions, and authored-card isolation.
 
+For card-free deep dives, the OF1 decoration hook adds a real adventure card
+from the published knowledge catalog before decorating the streamed facts.
+It reuses the existing cards block for the title, source image, description,
+and public field-notes link, with the Sherpa panel immediately before it.
+The initial `adv` identifier selects the exact published article; follow-ups
+use their own query and headings instead. Existing generated cards are retained
+without adding duplicate source cards across streamed sections. Missing matches
+and catalog failures show an explicit status without removing Sherpa.
+No new author fields or model-generated slots are required.
+
 ### Recovery of corrupted native image IDs
 
 The worker can also alter characters inside an immutable Media Bus asset ID.

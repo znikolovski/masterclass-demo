@@ -1,4 +1,4 @@
-import { readBlockConfig } from './aem.js';
+import { buildBlock, readBlockConfig } from './aem.js';
 import { getJourney, pushJourneyEvent } from './journey-analytics.js';
 
 let initialQuery = '';
@@ -102,6 +102,74 @@ export function normalizeOf1Text(text) {
   return ` ${text.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()} `;
+}
+
+export async function addOf1AdventureCards(main) {
+  if (!main.querySelector('.adventure-facts') || main.querySelector('.cards')) return;
+  const sections = [...document.querySelector('main').children];
+  const turnStart = sections.findLastIndex((section) => section.classList.contains('of1-turn-anchor'));
+  if (sections.slice(turnStart + 1).some((section) => section.querySelector('.cards'))) return;
+  const section = document.createElement('div');
+  try {
+    const response = await fetch(new URL('../of1/config/knowledge.json', import.meta.url));
+    if (!response.ok) throw new Error(`Adventure catalog returned HTTP ${response.status}`);
+    const catalog = await response.json();
+    const { query, headings } = getOf1Context(main);
+    const matches = (text, entry) => normalizeOf1Text(text)
+      .includes(normalizeOf1Text(entry.title));
+    const articles = catalog.filter((entry) => (
+      entry.type === 'product' && entry.title && entry.url
+      && new URL(getOf1ArticleUrl(entry.url)).origin === 'https://wknd-adventures.run.place'
+      && new URL(entry.url).pathname.startsWith('/blog/')
+    ));
+    const adventure = document.querySelectorAll('.of1-turn-anchor').length <= 1
+      ? new URLSearchParams(window.location.search).get('adv') : null;
+    const selected = articles.filter((entry) => entry.id === adventure);
+    const queried = selected.length ? selected : articles.filter((entry) => matches(query, entry));
+    const entries = queried.length ? queried
+      : articles.filter((entry) => headings.some((heading) => matches(heading, entry)));
+    if (entries.length) {
+      const cards = buildBlock('cards', []);
+      entries.forEach((entry) => {
+        const row = document.createElement('div');
+        const media = document.createElement('div');
+        if (entry.images?.[0]) {
+          const picture = document.createElement('picture');
+          const image = document.createElement('img');
+          [image.src] = entry.images;
+          image.alt = entry.title;
+          image.loading = 'lazy';
+          picture.append(image);
+          media.append(picture);
+        }
+        const body = document.createElement('div');
+        const title = document.createElement('h3');
+        title.textContent = entry.title;
+        const description = document.createElement('p');
+        description.textContent = entry.description || '';
+        const link = document.createElement('a');
+        link.href = getOf1ArticleUrl(entry.url);
+        link.textContent = `Read the field notes: ${entry.title}`;
+        body.append(title, description, link);
+        row.append(media, body);
+        cards.append(row);
+      });
+      section.append(cards);
+    } else {
+      const status = document.createElement('p');
+      status.setAttribute('role', 'status');
+      status.textContent = 'No matching published field notes were found for this adventure.';
+      section.append(status);
+    }
+  } catch (error) {
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    status.textContent = 'Adventure field notes are unavailable right now. Please try again later.';
+    section.append(status);
+    // eslint-disable-next-line no-console -- surface source-data failures without removing chat
+    console.error('Unable to load adventure field notes:', error);
+  }
+  main.prepend(section);
 }
 
 export function selectOf1Entries(entries, getTerms) {
