@@ -15,7 +15,8 @@ import {
   decorateIcons,
   loadCSS,
 } from './aem.js';
-import { getBlockStylesheetHref, isAeroBlock, loadBlockOrSiteBlock } from './aero-blocks.js';
+import { getBlockStylesheetHref, loadSiteBlock } from './aero-blocks.js';
+import { optimizePictures } from './media.js';
 
 /** @returns {string} */
 export function getTargetZoneSelector() {
@@ -26,6 +27,17 @@ export function getTargetZoneSelector() {
 export const TARGET_APPLY_ACTION = 'setHtml';
 
 const TARGET_METADATA_KEYS = ['target', 'adobetarget', 'adobe-target'];
+const TARGET_REVEAL_TIMEOUT_MS = 2500;
+const dirtyTargetZones = new Set();
+const replacedTargetBlocks = new WeakSet();
+const failedTargetStylesheets = new WeakSet();
+let targetDecisionPending = false;
+let targetDeadline = 0;
+let targetRefreshPromise = null;
+let targetRevealTimer = null;
+let targetSizeObserver = null;
+let targetObserver = null;
+let suppressTargetObserver = false;
 
 /**
  * Target preview / QA session (query params or at_qa_mode cookie set by Web SDK).
@@ -308,6 +320,43 @@ function resetBlockDecorationState(block) {
   delete block.dataset.blockName;
 }
 
+async function waitForTargetContent(promise) {
+  let timer;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise((_, reject) => {
+        timer = window.setTimeout(
+          () => reject(new Error('Target content decoration timed out')),
+          TARGET_REVEAL_TIMEOUT_MS,
+        );
+      }),
+    ]);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+async function loadTargetBlockStyles(blockName) {
+  const cssHref = getBlockStylesheetHref(blockName);
+  const preload = document.querySelector(`head > link[rel="preload"][href="${cssHref}"]`);
+  if (preload) {
+    preload.rel = 'stylesheet';
+    preload.removeAttribute('as');
+  }
+  await loadCSS(cssHref);
+  const stylesheet = document.querySelector(`head > link[rel="stylesheet"][href="${cssHref}"]`);
+  if (!stylesheet || failedTargetStylesheets.has(stylesheet)) {
+    throw new Error(`Failed to load Target stylesheet: ${cssHref}`);
+  }
+  if (stylesheet && !stylesheet.sheet) {
+    await new Promise((resolve, reject) => {
+      stylesheet.addEventListener('load', resolve, { once: true });
+      stylesheet.addEventListener('error', reject, { once: true });
+    });
+  }
+}
+
 /**
  * @param {Element} block
  * @param {{ force?: boolean }} [options]
@@ -318,24 +367,66 @@ async function loadInjectedBlock(block, options = {}) {
   const blockName = getBlockName(block);
   if (!blockName) return;
 
+  if (!force && block.dataset.blockStatus === 'loaded') {
+    await waitForTargetContent(loadTargetBlockStyles(blockName));
+    return;
+  }
+  if (!force && block.dataset.blockStatus === 'loading') {
+    let observer;
+    try {
+      const loaded = new Promise((resolve) => {
+        observer = new MutationObserver(() => {
+          if (block.dataset.blockStatus === 'loaded') resolve();
+        });
+        observer.observe(block, { attributes: true, attributeFilter: ['data-block-status'] });
+        if (block.dataset.blockStatus === 'loaded') {
+          resolve();
+        }
+      });
+      await waitForTargetContent(Promise.all([loaded, loadTargetBlockStyles(blockName)]));
+    } finally {
+      observer.disconnect();
+    }
+    return;
+  }
+
   if (force) {
     resetBlockDecorationState(block);
   }
 
   ensureBlockLayoutClasses(block);
+  const preDecorated = !force && isPreDecoratedBlock(block);
+  if (!preDecorated) decorateBlock(block);
+  else block.dataset.blockStatus = 'loading';
+  // Claim loading before yielding so the normal lazy pipeline cannot decorate the same node.
+  await waitForTargetContent(Promise.all([
+    loadTargetBlockStyles(blockName),
+    preDecorated ? Promise.resolve() : loadSiteBlock(block),
+  ]));
+  if (preDecorated) block.dataset.blockStatus = 'loaded';
+  replacedTargetBlocks.delete(block);
+}
 
-  if (!force && isPreDecoratedBlock(block)) {
-    const cssHref = isAeroBlock(blockName)
-      ? getBlockStylesheetHref(blockName)
-      : `${window.hlx.codeBasePath}/blocks/${blockName}/${blockName}.css`;
-    await loadCSS(cssHref);
-    block.dataset.blockStatus = 'loaded';
-    return;
-  }
-
-  delete block.dataset.blockStatus;
-  decorateBlock(block);
-  await loadBlockOrSiteBlock(block);
+function invalidateZonesAfterInjection(mutations) {
+  if (suppressTargetObserver) return;
+  mutations.forEach((mutation) => {
+    if (mutation.type !== 'childList') return;
+    const { target } = mutation;
+    if (!(target instanceof Element)) return;
+    const zone = target.matches('[data-targetlocation]')
+      ? target
+      : target.closest('[data-targetlocation]');
+    if (!zone) return;
+    // Ignore block decorators and UI/image mutations within already loaded content.
+    if (target !== zone && (!target.classList.contains('block')
+      || target.dataset.blockStatus !== 'loaded' || !targetDecisionPending)) return;
+    if (target !== zone) replacedTargetBlocks.add(target);
+    dirtyTargetZones.add(zone);
+    if (!zone.classList.contains('lcp-section')) {
+      zone.classList.remove('target-ready');
+      zone.classList.add('target-pending');
+    }
+  });
 }
 
 /**
@@ -344,17 +435,25 @@ async function loadInjectedBlock(block, options = {}) {
  */
 async function decorateTargetZone(zone) {
   markTargetZone(zone);
-  unwrapTargetLayoutShells(zone);
+  if (dirtyTargetZones.has(zone)) unwrapTargetLayoutShells(zone);
 
   const blocks = collectZoneBlocks(zone);
 
   if (blocks.length) {
-    zone.querySelectorAll('[data-block-status]').forEach((el) => {
-      resetBlockDecorationState(el);
-    });
-
-    await Promise.all(blocks.map((block) => loadInjectedBlock(block, { force: true })));
+    await Promise.all(blocks.map((block) => loadInjectedBlock(block, {
+      force: replacedTargetBlocks.has(block),
+    })));
     decorateIcons(zone);
+    // Decode the final optimized URL, not an image the lazy pass will replace.
+    optimizePictures(zone);
+    const image = zone.querySelector('img');
+    if (zone.classList.contains('target-pending') && image) {
+      image.loading = 'eager';
+      await waitForTargetContent(image.decode()).catch((error) => {
+        // eslint-disable-next-line no-console
+        console.warn('Target image could not be decoded', error);
+      });
+    }
 
     const blockName = getBlockName(blocks[0]);
     const section = zone.classList.contains('section') ? zone : zone.closest('.section');
@@ -362,6 +461,13 @@ async function decorateTargetZone(zone) {
   }
 
   zone.classList.add('target-ready');
+  zone.classList.remove('target-pending');
+  zone.style.removeProperty('--target-zone-min-height');
+  if (zone.classList.contains('section')) {
+    zone.dataset.sectionStatus = 'loaded';
+    zone.style.display = null;
+  }
+  dirtyTargetZones.delete(zone);
 }
 
 /**
@@ -372,15 +478,17 @@ export async function decorateTargetInjections(main) {
   if (!main) return;
 
   const pending = getTargetZones(main).filter(
-    (zone) => !zone.classList.contains('target-ready'),
+    (zone) => zone.classList.contains('target-pending') || dirtyTargetZones.has(zone),
   );
 
   if (!pending.length) return;
   await Promise.all(pending.map((zone) => decorateTargetZone(zone)));
 }
 
-/** @type {boolean} */
-let suppressTargetObserver = false;
+/** Prevent SDK responses arriving after the page has committed its fallback. */
+export function canApplyTargetPropositions() {
+  return targetDecisionPending && performance.now() < targetDeadline;
+}
 
 /**
  * Reveal target sections (pairs with styles.css visibility rule).
@@ -391,6 +499,8 @@ export function revealTargetZones(main) {
   getTargetZones(main).forEach((zone) => {
     const section = zone.classList.contains('section') ? zone : zone.closest('.section');
     (section || zone).classList.add('target-ready');
+    (section || zone).classList.remove('target-pending');
+    (section || zone).style.removeProperty('--target-zone-min-height');
   });
 }
 
@@ -399,34 +509,49 @@ export function revealTargetZones(main) {
  * @returns {Promise<void>}
  */
 export async function refreshTargetZones(main) {
-  if (!main) return;
-  suppressTargetObserver = true;
-  try {
-    getTargetZones(main).forEach((zone) => {
-      const section = zone.classList.contains('section') ? zone : zone.closest('.section');
-      if (section?.classList.contains('lcp-section')) return;
-      zone.classList.remove('target-ready');
+  if (!main || targetDecisionPending) return;
+  if (!targetRefreshPromise) {
+    targetRefreshPromise = (async () => {
+      suppressTargetObserver = true;
+      try {
+        await decorateTargetInjections(main);
+      } catch (error) {
+        // eslint-disable-next-line no-console
+        console.error('Failed to decorate Target content', error);
+        getTargetZones(main).filter((zone) => zone.classList.contains('target-pending'))
+          .forEach((zone) => {
+            const message = document.createElement('p');
+            message.setAttribute('role', 'status');
+            message.textContent = 'Content could not be loaded. Please refresh the page.';
+            zone.replaceChildren(message);
+            zone.dataset.sectionStatus = 'loaded';
+            zone.style.display = null;
+          });
+        revealTargetZones(main);
+      } finally {
+        targetObserver?.takeRecords();
+        suppressTargetObserver = false;
+      }
+    })().finally(() => {
+      targetRefreshPromise = null;
     });
-    await decorateTargetInjections(main);
-  } finally {
-    suppressTargetObserver = false;
   }
+  await targetRefreshPromise;
 }
 
 /**
- * Show zones immediately after Target HTML injection, then decorate blocks.
+ * Commit the decision (or fallback), decorate once, then reveal.
  * @param {Element} main
  * @returns {Promise<void>}
  */
 export async function finalizeTargetZonesAfterApply(main) {
   if (!main) return;
-  revealTargetZones(main);
+  invalidateZonesAfterInjection(targetObserver?.takeRecords() || []);
+  targetDecisionPending = false;
+  window.clearTimeout(targetRevealTimer);
   await refreshTargetZones(main);
-  revealTargetZones(main);
+  targetSizeObserver?.disconnect();
 }
-
-/** @type {MutationObserver|null} */
-let targetObserver = null;
 
 /** @type {number|null} */
 let refreshFrame = null;
@@ -434,39 +559,17 @@ let refreshFrame = null;
 /** @type {boolean} */
 let martechListenerBound = false;
 
-/** Fail-open if proposition fetch or decoration stalls (martech default timeout is 1s). */
-const TARGET_REVEAL_TIMEOUT_MS = 2500;
-
-/**
- * @param {MutationRecord[]} mutations
- */
-function invalidateZonesAfterInjection(mutations) {
-  mutations.forEach((mutation) => {
-    if (mutation.type !== 'childList') return;
-    const { target } = mutation;
-    if (!(target instanceof Element)) return;
-    const zone = target.matches('[data-targetlocation]')
-      ? target
-      : target.closest('[data-targetlocation]');
-    if (!zone) return;
-    const section = zone.classList?.contains('section') ? zone : zone.closest('.section');
-    if (section?.classList.contains('lcp-section')) return;
-    zone.classList.remove('target-ready');
-  });
-}
-
 /**
  * @param {Element} main
  */
 function scheduleTargetRefresh(main) {
-  if (suppressTargetObserver) return;
+  if (suppressTargetObserver || targetDecisionPending) return;
   if (refreshFrame) cancelAnimationFrame(refreshFrame);
   refreshFrame = requestAnimationFrame(() => {
     refreshFrame = null;
-    revealTargetZones(main);
     refreshTargetZones(main)
-      .then(() => revealTargetZones(main))
-      .catch(() => revealTargetZones(main));
+      // eslint-disable-next-line no-console
+      .catch((error) => console.error('Failed to refresh Target content', error));
   });
 }
 
@@ -476,10 +579,34 @@ function scheduleTargetRefresh(main) {
 export function initTargetDelivery(main) {
   if (!main || targetObserver) return;
 
+  // A failed stylesheet can still expose an empty CSSStyleSheet via link.sheet.
+  document.addEventListener('error', ({ target }) => {
+    if (target instanceof HTMLLinkElement) failedTargetStylesheets.add(target);
+  }, true);
+
+  targetDecisionPending = true;
+  targetDeadline = performance.now() + TARGET_REVEAL_TIMEOUT_MS;
+  getTargetZones(main).forEach((zone) => {
+    if (!zone.classList.contains('lcp-section')) {
+      zone.classList.remove('target-ready');
+      zone.classList.add('target-pending');
+    }
+  });
+  targetSizeObserver = new ResizeObserver((entries) => {
+    entries.forEach(({ target, contentRect }) => {
+      if (!target.classList.contains('target-pending')) return;
+      const { height } = contentRect;
+      const previous = parseFloat(target.style.getPropertyValue('--target-zone-min-height')) || 0;
+      if (height > previous) target.style.setProperty('--target-zone-min-height', `${height}px`);
+    });
+  });
+  getTargetZones(main).forEach((zone) => targetSizeObserver.observe(zone));
+
   if (!martechListenerBound) {
-    document.addEventListener('martech:propositions-applied', () => {
-      revealTargetZones(main);
-      scheduleTargetRefresh(main);
+    window.addEventListener('martech:propositions-applied', () => {
+      finalizeTargetZonesAfterApply(main)
+        // eslint-disable-next-line no-console
+        .catch((error) => console.error('Failed to finalize Target content', error));
     });
     martechListenerBound = true;
   }
@@ -489,14 +616,7 @@ export function initTargetDelivery(main) {
 
     invalidateZonesAfterInjection(mutations);
 
-    const relevant = mutations.some((mutation) => {
-      if (mutation.type !== 'childList') return false;
-      const { target } = mutation;
-      if (!(target instanceof Element)) return false;
-      return target.matches?.('[data-targetlocation]')
-        || target.closest?.('[data-targetlocation]');
-    });
-    if (relevant) scheduleTargetRefresh(main);
+    if (dirtyTargetZones.size) scheduleTargetRefresh(main);
   });
 
   targetObserver.observe(main, {
@@ -504,6 +624,11 @@ export function initTargetDelivery(main) {
     childList: true,
   });
 
-  revealTargetZones(main);
-  window.setTimeout(() => revealTargetZones(main), TARGET_REVEAL_TIMEOUT_MS);
+  targetRevealTimer = window.setTimeout(() => {
+    // eslint-disable-next-line no-console
+    console.warn('Target initialization timed out; using page content.');
+    finalizeTargetZonesAfterApply(main)
+      // eslint-disable-next-line no-console
+      .catch((error) => console.error('Failed to reveal Target fallback', error));
+  }, TARGET_REVEAL_TIMEOUT_MS);
 }

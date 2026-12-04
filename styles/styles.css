@@ -265,19 +265,20 @@ main > .section:first-of-type .columns-featured-wrapper {
   }
 }
 
-/* Target zones — stay visible (fail-open) so LCP is never blocked by proposition fetch */
-main .section.lcp-section.target:not(.target-ready),
-main .section.target:not(.target-ready) {
-  visibility: visible;
+/* Reserve non-LCP zones until the decision and block decoration finish. */
+main .section.target.target-pending:not(.lcp-section) {
+  display: block !important;
+  visibility: hidden;
+  min-height: var(--target-zone-min-height, 600px);
 }
 
-main .section.target:not(.target-ready) {
-  min-height: 0;
+main .section.target.target-pending:not(.lcp-section) * {
+  visibility: hidden !important;
 }
 
 @media (width >= 900px) {
-  main > .section.target:not(.target-ready) {
-    min-height: 0;
+  main .section.target.target-pending:not(.lcp-section) {
+    min-height: var(--target-zone-min-height, 360px);
   }
 }
 

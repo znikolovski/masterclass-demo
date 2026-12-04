@@ -98,6 +98,7 @@ test('initial collection awaits read-only identity status only for existing Prod
       }),
       getNativeContext: () => native,
       isAemProductionHost: () => production,
+      getRepolessSiteSlug: () => '',
       WEB_SDK_CONFIG: {},
       isPersonalizationEnabled: () => false,
       isAnalyticsEnabled: () => analytics,
@@ -105,6 +106,7 @@ test('initial collection awaits read-only identity status only for existing Prod
       getLaunchUrls: () => [],
       getTargetDecisionScopes: () => [],
       buildTargetApplyMetadata: () => ({}),
+      canApplyTargetPropositions: () => false,
       isConsentGiven: () => false,
     };
     const initialize = runInNewContext(`${initialization}; loadMartech`, context);
