@@ -45,6 +45,7 @@
  *                                         metadata ({ selector, actionType }). Required for
  *                                         form-based HTML offers on explicit page zones.
  *                                         (defaults to {})
+ * @property {Function} [shouldApplyPropositions] Page lifecycle guard checked before DOM changes.
  */
 export const DEFAULT_CONFIG = {
   analytics: true,
@@ -60,6 +61,7 @@ export const DEFAULT_CONFIG = {
   shouldProcessEvent: () => true,
   decisionScopes: [],
   propositionMetadata: {},
+  shouldApplyPropositions: () => true,
 };
 
 let config;
@@ -70,6 +72,8 @@ let isDataLayerConfigured = false;
 let alloyConfigurePromise = null;
 let martechEagerDone = false;
 let martechLazyDone = false;
+let personalizationExpired = false;
+let personalizationDeadline = Infinity;
 const pendingAlloyCommands = [];
 const pendingDatalayerEvents = [];
 
@@ -477,6 +481,11 @@ async function applyPropositions(instanceName) {
   );
 
   const runApply = async () => {
+    if (personalizationExpired || performance.now() >= personalizationDeadline
+      || !config.shouldApplyPropositions()) {
+      personalizationExpired = true;
+      return;
+    }
     if (!propositions.length) {
       window.dispatchEvent(new CustomEvent('martech:propositions-applied', {
         detail: { propositions: { propositions: [] } },
@@ -517,7 +526,10 @@ async function applyPropositions(instanceName) {
           onDecoratedElement(applyOnce);
         });
       }
-    } catch {
+    } catch (error) {
+      personalizationExpired = true;
+      // eslint-disable-next-line no-console
+      console.error('Failed to apply personalization', error);
       window.dispatchEvent(new CustomEvent('martech:propositions-applied', {
         detail: { propositions: { propositions: [] } },
       }));
@@ -719,6 +731,7 @@ export async function martechEager() {
   martechEagerDone = true;
 
   if (config.personalization && config.performanceOptimized) {
+    personalizationDeadline = performance.now() + config.personalizationTimeout;
     // eslint-disable-next-line no-console
     console.assert(config.alloyInstanceName && window[config.alloyInstanceName], 'Martech needs to be initialized before the `martechEager` method is called');
     // eslint-disable-next-line consistent-return
@@ -726,6 +739,7 @@ export async function martechEager() {
       applyPropositions(config.alloyInstanceName).then(() => whenPropositionsApplied()),
       config.personalizationTimeout,
     ).then((result) => {
+      if (personalizationExpired) return result;
       onPageActivation(() => {
         // Automatically report displayed propositions
         sendAnalyticsEvent({
@@ -743,10 +757,9 @@ export async function martechEager() {
       });
       return result;
     }).catch(() => {
-      if (alloyConfig.debugEnabled) {
-        // eslint-disable-next-line no-console
-        console.warn('Could not apply personalization in time. Either backend is taking too long, or user did not give consent in time.');
-      }
+      personalizationExpired = true;
+      // eslint-disable-next-line no-console
+      console.warn('Could not apply personalization in time. Using page content for this page load.');
     });
   }
   if (config.personalization) {

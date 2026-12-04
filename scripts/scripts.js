@@ -26,7 +26,7 @@ import {
   getTargetDecisionScopes,
   buildTargetApplyMetadata,
   finalizeTargetZonesAfterApply,
-  revealTargetZones,
+  canApplyTargetPropositions,
   shouldRequestNamedTargetScopes,
 } from './target-delivery.js';
 import { initTargetAnalytics, pushTargetPageContext } from './target-analytics.js';
@@ -1050,6 +1050,7 @@ async function loadMartech(doc = document) {
           launchUrls: getLaunchUrls(),
           decisionScopes: getTargetDecisionScopes(main, doc),
           propositionMetadata: buildTargetApplyMetadata(main, doc),
+          shouldApplyPropositions: canApplyTargetPropositions,
         },
       ).then(() => {
         if (!isConsentGiven() && !getNativeContext()) return undefined;
@@ -1184,14 +1185,17 @@ async function loadEagerFirstSection(section) {
  * @param {Document} doc
  */
 function scheduleEagerTargetDelivery(main, doc) {
+  initTargetDelivery(main);
   loadMartech(doc)?.then(() => getMartechModule().then(async (m) => {
     m.setDecisionScopes(getTargetDecisionScopes(main, doc));
     m.setPropositionMetadata(buildTargetApplyMetadata(main, doc));
-    initTargetDelivery(main);
     await m.martechEager();
-    revealTargetZones(main);
     await finalizeTargetZonesAfterApply(main);
-  })).catch(() => {});
+  })).catch(async (error) => {
+    // eslint-disable-next-line no-console
+    console.error('Target initialization failed; using page content.', error);
+    await finalizeTargetZonesAfterApply(main);
+  });
 }
 
 /**

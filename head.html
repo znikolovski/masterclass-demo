@@ -297,9 +297,20 @@ main .section.lcp-section .fragment:not([data-block-status="loaded"]) {
   }
 }
 
-main .section.lcp-section.target:not(.target-ready),
-main .section.target:not(.target-ready) {
-  visibility: visible;
+main .section.target.target-pending:not(.lcp-section) {
+  display: block !important;
+  visibility: hidden;
+  min-height: var(--target-zone-min-height, 600px);
+}
+
+main .section.target.target-pending:not(.lcp-section) * {
+  visibility: hidden !important;
+}
+
+@media (width >= 900px) {
+  main .section.target.target-pending:not(.lcp-section) {
+    min-height: var(--target-zone-min-height, 360px);
+  }
 }
 </style>
 <script nonce="aem">

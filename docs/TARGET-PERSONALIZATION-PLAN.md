@@ -62,6 +62,29 @@ These rules come from Adobe docs — our implementation follows them.
 
 **Martech vs Author Kit sample:** The legacy at.js sample injects *before* any decoration. The Web SDK martech plugin injects *after* the first decorated section (to limit flicker). Both are valid; with DA offers you **must** re-decorate injected subtrees — that is what `target-delivery.js` does.
 
+### Flicker prevention and fallback
+
+The current homepage and gear activities retain both named-mbox and `__view__`
+CSS-selector delivery. The runtime applies both paths, then decorates their final
+DOM once; it does not change activity configuration or remove either path.
+
+- Only non-LCP Target sections receive `target-pending`. The actual hero and
+  non-Target content remain independent of the Target request.
+- Pending sections are hidden but reserve space (600px mobile / 360px desktop
+  initially, increasing to their measured content height while pending).
+- The `martech:propositions-applied` event is handled on `window`. A single
+  in-flight refresh waits for block JS, CSS and the leading offer image before
+  removing `target-pending`.
+  Existing loaded blocks and ordinary image/UI mutations are not re-decorated.
+- The Web SDK's one-second personalization deadline prevents late responses from
+  issuing DOM changes. A 2.5-second page-level watchdog also covers stalled SDK
+  initialization. After fallback commits, subsequent responses cannot replace it.
+- Request failures/timeouts log a warning and reveal the authored control once
+  its blocks are ready. Decoration failures log an error and display an explicit
+  content-loading message rather than exposing unfinished markup.
+
+Validate with `node --test tools/tests/target-delivery-browser.test.mjs`.
+
 ---
 
 ## Performance rules (non-negotiable)
