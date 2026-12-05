@@ -1521,7 +1521,13 @@ loadCanvasAgent('https://28538-planeew.adobeio-static.net/agent.js');
 
 // Design System: lets the Experience Workspace Design System panel
 // attach design contracts to the canvas.
-loadCanvasAgent('https://28538-designcontract-stage.adobeio-static.net/agent.js');
+if (isCanvasAgentContext()) {
+  const agentUrl = 'https://28538-designcontract-stage.adobeio-static.net/agent.js';
+  await import(agentUrl).catch((error) => {
+    // eslint-disable-next-line no-console
+    console.error('Design Contract canvas agent failed to load', error);
+  });
+}
 
 /**
  * Loads everything that happens a lot later,
