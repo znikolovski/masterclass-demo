@@ -3,6 +3,7 @@ const AUTHORING_ORIGINS = [
   /^(?:[a-z0-9-]+\.)*adobeaemcloud\.com$/i,
   /^(?:[a-z0-9-]+\.)*adobeio-static\.net$/i,
   /^(?:[a-z0-9-]+\.)*da\.live$/i,
+  /^author\.aem\.live$/i,
 ];
 
 function toHostname(value) {

@@ -57,6 +57,13 @@ test('enables canvas agents for known Adobe authoring ancestors', () => {
   })), true);
 });
 
+test('enables canvas agents in Experience Workspace on author.aem.live', () => {
+  assert.equal(isCanvasAgentContext(frame({ referrer: 'https://author.aem.live/#/znikolovski/masterclass-demo/community' })), true);
+  assert.equal(isCanvasAgentContext(frame({ ancestorOrigins: ['https://author.aem.live'] })), true);
+  assert.equal(isCanvasAgentContext(frame({ referrer: 'https://main--site--org.aem.live/' })), false);
+  assert.equal(isCanvasAgentContext(frame({ referrer: 'https://author.aem.live.example.com/' })), false);
+});
+
 test('rejects lookalike authoring hostnames', () => {
   assert.equal(isCanvasAgentContext(frame({ referrer: 'https://da.live.example.com/' })), false);
   assert.equal(isCanvasAgentContext(frame({ referrer: 'https://experience.adobe.com.example.com/' })), false);
